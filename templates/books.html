@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+{% block content %}
+<h2>도서 검색 및 대출</h2>
+<div class="card">
+  <form method="get" action="{{ url_for('books_list') }}" style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
+    <input name="title" placeholder="도서명" value="{{ title }}">
+    <input name="author" placeholder="저자명" value="{{ author }}">
+    <select name="category">
+      <option value="">전체 분류</option>
+      {% for c in categories %}
+        <option value="{{ c }}" {% if c == category %}selected{% endif %}>{{ c }}</option>
+      {% endfor %}
+    </select>
+    <select name="sort">
+      <option value="book_id" {% if sort == 'book_id' %}selected{% endif %}>번호순</option>
+      <option value="title" {% if sort == 'title' %}selected{% endif %}>도서명순</option>
+      <option value="stock_desc" {% if sort == 'stock_desc' %}selected{% endif %}>잔여재고 많은순</option>
+    </select>
+    <button type="submit">검색</button>
+    <a href="{{ url_for('books_list') }}">초기화</a>
+  </form>
+</div>
+
+<p>검색 결과: 총 <strong>{{ total_count }}</strong>권 ({{ page }} / {{ total_pages }} 페이지)</p>
+<table>
+  <thead>
+    <tr><th>ID</th><th>도서명</th><th>저자</th><th>분류</th><th>재고 (잔여/전체)</th><th>대출</th></tr>
+  </thead>
+  <tbody>
+    {% for b in books %}
+    <tr>
+      <td>{{ b.book_id }}</td>
+      <td>{{ b.title }}</td>
+      <td>{{ b.author }}</td>
+      <td>{{ b.category }}</td>
+      <td><strong>{{ b.stock }}</strong> / {{ b.total_stock }}</td>
+      <td>
+        {% if session.get('user_id') %}
+          <form class="inline" method="post" action="{{ url_for('borrow_book', book_id=b.book_id) }}">
+            <button type="submit" {% if b.stock <= 0 %}disabled{% endif %}>
+              {% if b.stock > 0 %}대출하기{% else %}품절{% endif %}
+            </button>
+          </form>
+        {% else %}
+          <a href="{{ url_for('login') }}">로그인 필요</a>
+        {% endif %}
+      </td>
+    </tr>
+    {% else %}
+    <tr><td colspan="6">검색 결과가 없습니다.</td></tr>
+    {% endfor %}
+  </tbody>
+</table>
+
+<div class="pager">
+  {% if page > 1 %}
+    <a href="{{ url_for('books_list', title=title, author=author, category=category, sort=sort, page=page-1) }}">&laquo; 이전</a>
+  {% endif %}
+  <span>페이지 {{ page }} / {{ total_pages }}</span>
+  {% if page < total_pages %}
+    <a href="{{ url_for('books_list', title=title, author=author, category=category, sort=sort, page=page+1) }}">다음 &raquo;</a>
+  {% endif %}
+</div>
+
+{% if session.get('role') == 'admin' %}
+<div class="card" style="margin-top: 24px;">
+  <h3>[관리자] 신규 도서 등록</h3>
+  <form method="post" action="{{ url_for('admin_add_book') }}" style="display:flex; flex-wrap:wrap; gap:8px;">
+    <input name="title" placeholder="도서명" required>
+    <input name="author" placeholder="저자명" required>
+    <input name="category" placeholder="분류 (예: 컴퓨터공학)" required>
+    <input name="total_stock" type="number" min="0" value="3" required style="width:80px;">
+    <button type="submit">도서 등록</button>
+  </form>
+</div>
+{% endif %}
+{% endblock %}

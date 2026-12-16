@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block content %}
+<h2>내 누적 대출 이력 (총 {{ total_count }}건)</h2>
+<table>
+  <thead>
+    <tr><th>대출번호</th><th>도서명</th><th>저자</th><th>분류</th><th>대출일시</th><th>반납일시</th><th>상태</th><th>처리</th></tr>
+  </thead>
+  <tbody>
+    {% for l in loans %}
+    <tr>
+      <td>{{ l.loan_id }}</td>
+      <td>{{ l.title }}</td>
+      <td>{{ l.author }}</td>
+      <td>{{ l.category }}</td>
+      <td>{{ l.loan_date.strftime('%Y-%m-%d %H:%M') }}</td>
+      <td>{{ l.return_date.strftime('%Y-%m-%d %H:%M') if l.return_date else '-' }}</td>
+      <td><strong>{{ l.status }}</strong></td>
+      <td>
+        {% if l.status == '대출중' %}
+          <form class="inline" method="post" action="{{ url_for('return_book', loan_id=l.loan_id) }}">
+            <button type="submit">반납하기</button>
+          </form>
+        {% else %}
+          -
+        {% endif %}
+      </td>
+    </tr>
+    {% else %}
+    <tr><td colspan="8">대출 이력이 없습니다.</td></tr>
+    {% endfor %}
+  </tbody>
+</table>
+<div class="pager">
+  {% if page > 1 %}<a href="{{ url_for('my_loans', page=page-1) }}">&laquo; 이전</a>{% endif %}
+  <span>페이지 {{ page }} / {{ total_pages }}</span>
+  {% if page < total_pages %}<a href="{{ url_for('my_loans', page=page+1) }}">다음 &raquo;</a>{% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="card" style="max-width: 420px; margin: 36px auto;">
+  <h2>로그인</h2>
+  <form method="post">
+    <p><label>아이디<br><input name="user_id" required style="width: 92%;"></label></p>
+    <p><label>비밀번호<br><input type="password" name="password" required style="width: 92%;"></label></p>
+    <button type="submit">로그인</button>
+  </form>
+  <hr style="margin: 18px 0;">
+  <p style="font-size: 13px; color: #555;">
+    테스트 계정 (가상 데이터):<br>
+    • 교내 사용자: <code>stu001</code> / <code>pass1234</code><br>
+    • 관리자: <code>admin01</code> / <code>admin1234</code>
+  </p>
+</div>
+{% endblock %}

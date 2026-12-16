@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <title>교내 도서 대출 관리 시스템</title>
+  <style>
+    body { font-family: sans-serif; max-width: 980px; margin: 24px auto; padding: 0 16px; color: #222; }
+    nav { display: flex; gap: 14px; align-items: center; padding: 12px 16px; background: #f3f5f8; border-radius: 8px; margin-bottom: 20px; }
+    nav a { text-decoration: none; color: #1b4f9c; font-weight: 600; }
+    .spacer { margin-left: auto; font-size: 14px; color: #555; }
+    .flash { padding: 10px 14px; border-radius: 6px; margin-bottom: 14px; }
+    .flash.success { background: #e8f7ee; border: 1px solid #8fd1a6; color: #175c31; }
+    .flash.error { background: #fdecec; border: 1px solid #f09c9c; color: #8c1d1d; }
+    table { width: 100%; border-collapse: collapse; margin: 14px 0; }
+    th, td { border: 1px solid #ddd; padding: 8px 10px; text-align: left; }
+    th { background: #f7f8fa; }
+    form.inline { display: inline; }
+    input, select, button { padding: 6px 10px; font-size: 14px; }
+    button { background: #1b4f9c; color: #fff; border: none; border-radius: 4px; cursor: pointer; }
+    button:disabled { background: #bbb; cursor: not-allowed; }
+    .card { border: 1px solid #e2e5ea; border-radius: 8px; padding: 16px; margin-bottom: 18px; }
+    .pager { display: flex; gap: 8px; align-items: center; margin-top: 12px; }
+  </style>
+</head>
+<body>
+  <nav>
+    <a href="{{ url_for('books_list') }}">도서 검색·대출</a>
+    {% if session.get('user_id') %}
+      <a href="{{ url_for('my_loans') }}">내 대출 이력</a>
+      {% if session.get('role') == 'admin' %}
+        <a href="{{ url_for('admin_stats') }}">관리자 통계</a>
+      {% endif %}
+      <span class="spacer">{{ session.name }} ({{ session.user_id }} / {{ session.role }}) | <a href="{{ url_for('logout') }}">로그아웃</a></span>
+    {% else %}
+      <span class="spacer"><a href="{{ url_for('login') }}">로그인</a></span>
+    {% endif %}
+  </nav>
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% for cat, msg in messages %}
+      <div class="flash {{ cat }}">{{ msg }}</div>
+    {% endfor %}
+  {% endwith %}
+  {% block content %}{% endblock %}
+</body>
+</html>

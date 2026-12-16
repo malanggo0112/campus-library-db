@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block content %}
+<h2>[관리자] 기간별·분류별 대출 통계 보고서</h2>
+<div class="card">
+  <form method="get" action="{{ url_for('admin_stats') }}">
+    조회 기간:
+    <select name="days" onchange="this.form.submit()">
+      <option value="30" {% if days == 30 %}selected{% endif %}>최근 30일</option>
+      <option value="90" {% if days == 90 %}selected{% endif %}>최근 90일</option>
+      <option value="180" {% if days == 180 %}selected{% endif %}>최근 180일</option>
+      <option value="365" {% if days == 365 %}selected{% endif %}>최근 365일</option>
+    </select>
+  </form>
+</div>
+
+<h3>1. 도서 분류별 대출 집계 (QRY-06)</h3>
+<table>
+  <thead><tr><th>분류</th><th>총 대출 건수</th><th>현재 대출중</th></tr></thead>
+  <tbody>
+    {% for r in category_stats %}
+    <tr><td>{{ r.category }}</td><td>{{ r.loan_count }}</td><td>{{ r.active_count }}</td></tr>
+    {% endfor %}
+  </tbody>
+</table>
+
+<h3>2. 기간 내 인기 도서 TOP 5 — CTE 집계 (QRY-10)</h3>
+<table>
+  <thead><tr><th>도서 ID</th><th>도서명</th><th>저자</th><th>분류</th><th>대출 건수</th><th>현재 대출중</th><th>잔여 재고</th></tr></thead>
+  <tbody>
+    {% for b in top_books %}
+    <tr>
+      <td>{{ b.book_id }}</td><td>{{ b.title }}</td><td>{{ b.author }}</td>
+      <td>{{ b.category }}</td><td>{{ b.loan_count }}</td><td>{{ b.active_count }}</td><td>{{ b.stock }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+
+<h3>3. 월별 대출 추이 (QRY-11)</h3>
+<table>
+  <thead><tr><th>연월</th><th>대출 건수</th></tr></thead>
+  <tbody>
+    {% for m in monthly_stats %}
+    <tr><td>{{ m.ym }}</td><td>{{ m.loan_count }}</td></tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endblock %}
