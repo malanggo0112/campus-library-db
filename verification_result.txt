@@ -1,0 +1,148 @@
+
+========================================================================
+  1. 무결성 제약조건 및 트랜잭션 롤백 검증
+========================================================================
+[TC-01 재고 0권 대출 차단] 대상: book_id=6 (컴퓨터 네트워킹)
+  - 기대 결과: 대출 차단 및 롤백, 재고 0 유지, loans 건수 불변
+  - 실제 결과: 차단됨=True, 재고(0 -> 0), loans 건수(5006 -> 5006) => PASS
+
+[TC-02 FK 제약조건 위반] 존재하지 않는 book_id=9999 INSERT 시도
+  - 기대 결과: ForeignKeyViolation 오류 발생 및 롤백
+  - 실제 결과: ERROR:  insert or update on table "loans" violates foreign key constraint "loans_book_id_fkey" => PASS
+
+[TC-03 CHECK 제약조건 위반] book_id=1 재고를 -1로 강제 수정 시도
+  - 기대 결과: CheckViolation(stock >= 0) 오류 발생 및 롤백
+  - 실제 결과: ERROR:  new row for relation "books" violates check constraint "books_check" => PASS
+
+[TC-04 중복 대출 방지] 이미 대출중인 (stu011, book_id=1) 재대출 시도
+  - 기대 결과: UniqueViolation(uq_loans_active_user_book) 오류 발생 및 롤백
+  - 실제 결과: ERROR:  duplicate key value violates unique constraint "uq_loans_active_user_book" => PASS
+
+[TC-05 트랜잭션 원자성·롤백 검증] 1단계 재고 차감 후 2단계 강제 FK 오류 유발
+  - 기대 결과: 1단계 재고 차감까지 전체 롤백되어 재고(3) 및 loans 건수 불변
+  - 발생 오류: ERROR:  insert or update on table "loans" violates foreign key constraint "loans_user_id_fkey"
+  - 실행 후 DB 상태: book_id=1 재고(3 -> 3), loans 건수(5006 -> 5006) => PASS
+
+========================================================================
+  2. 동시성 제어 검증 (SELECT ... FOR UPDATE 행 잠금)
+========================================================================
+[사전 DB 상태] book_id=5 (데이터베이스 시스템), 잔여 재고=1권 / 전체=2권, 현재 대출중=1건
+[동시 실행 결과 (2개 스레드 동시 요청)]
+  - 사용자 stu002: SUCCESS (loan_id=5010, 소요시간=157.6 ms)
+  - 사용자 stu003: FAIL(재고 부족) (loan_id=None, 소요시간=309.2 ms)
+[실행 후 DB 상태] book_id=5 최종 재고=0권, 대출중 건수(1 -> 2) => PASS
+[원복 완료] 향후 시연 재실행을 위해 동시성 테스트 대출 1건을 정리하고 book_id=5 재고를 1권으로 복구했습니다.
+
+========================================================================
+  3. 인덱스 적용 전/후 성능 비교 (EXPLAIN ANALYZE, loans 5,005건)
+========================================================================
+[벤치마크 A] QRY-05: 특정 사용자(stu001) 최신 대출 이력 15건 조회
+
+  [Before: idx_loans_user_date 제거 상태]
+    Limit  (cost=0.43..47.85 rows=15 width=43) (actual time=0.023..0.209 rows=15 loops=1)
+      Buffers: shared hit=709
+      ->  Nested Loop  (cost=0.43..319.76 rows=101 width=43) (actual time=0.022..0.208 rows=15 loops=1)
+            Buffers: shared hit=709
+            ->  Index Scan Backward using idx_loans_date_status on loans l  (cost=0.28..311.73 rows=101 width=28) (actual time=0.012..0.191 rows=15 loops=1)
+                  Filter: ((user_id)::text = 'stu001'::text)
+                  Rows Removed by Filter: 691
+                  Buffers: shared hit=705
+            ->  Memoize  (cost=0.15..0.28 rows=1 width=23) (actual time=0.001..0.001 rows=1 loops=15)
+                  Cache Key: l.book_id
+                  Cache Mode: logical
+                  Hits: 13  Misses: 2  Evictions: 0  Overflows: 0  Memory Usage: 1kB
+                  Buffers: shared hit=4
+                  ->  Index Scan using books_pkey on books b  (cost=0.14..0.27 rows=1 width=23) (actual time=0.004..0.004 rows=1 loops=2)
+                        Index Cond: (book_id = l.book_id)
+                        Buffers: shared hit=4
+    Planning:
+      Buffers: shared hit=4
+    Planning Time: 0.104 ms
+    Execution Time: 0.237 ms
+
+  [After: idx_loans_user_date 적용 상태]
+    Limit  (cost=0.43..30.37 rows=15 width=43) (actual time=0.023..0.035 rows=15 loops=1)
+      Buffers: shared hit=21
+      ->  Nested Loop  (cost=0.43..202.00 rows=101 width=43) (actual time=0.023..0.034 rows=15 loops=1)
+            Buffers: shared hit=21
+            ->  Index Scan using idx_loans_user_date on loans l  (cost=0.28..193.98 rows=101 width=28) (actual time=0.012..0.016 rows=15 loops=1)
+                  Index Cond: ((user_id)::text = 'stu001'::text)
+                  Buffers: shared hit=17
+            ->  Memoize  (cost=0.15..0.28 rows=1 width=23) (actual time=0.001..0.001 rows=1 loops=15)
+                  Cache Key: l.book_id
+                  Cache Mode: logical
+                  Hits: 13  Misses: 2  Evictions: 0  Overflows: 0  Memory Usage: 1kB
+                  Buffers: shared hit=4
+                  ->  Index Scan using books_pkey on books b  (cost=0.14..0.27 rows=1 width=23) (actual time=0.004..0.004 rows=1 loops=2)
+                        Index Cond: (book_id = l.book_id)
+                        Buffers: shared hit=4
+    Planning:
+      Buffers: shared hit=4
+    Planning Time: 0.104 ms
+    Execution Time: 0.058 ms
+
+  => [벤치마크 A 요약] 스캔 방식: (Index Scan) -> (Index Scan) | 실행 시간: 0.237 ms -> 0.058 ms (4.1배 개선) | 읽은 버퍼(페이지): 709 -> 21
+
+------------------------------------------------------------------------
+[벤치마크 B] QRY-06: 최근 30일 도서 분류별 대출 통계 집계
+
+  [Before: idx_loans_date_status 제거 상태]
+    Sort  (cost=138.59..138.60 rows=5 width=20) (actual time=0.993..0.994 rows=5 loops=1)
+      Sort Key: (count(*)) DESC
+      Sort Method: quicksort  Memory: 25kB
+      Buffers: shared hit=48
+      ->  HashAggregate  (cost=138.48..138.53 rows=5 width=20) (actual time=0.985..0.986 rows=5 loops=1)
+            Group Key: b.category
+            Batches: 1  Memory Usage: 24kB
+            Buffers: shared hit=48
+            ->  Hash Join  (cost=1.45..137.00 rows=296 width=12) (actual time=0.024..0.938 rows=285 loops=1)
+                  Hash Cond: (l.book_id = b.book_id)
+                  Buffers: shared hit=48
+                  ->  Seq Scan on loans l  (cost=0.00..134.61 rows=296 width=4) (actual time=0.003..0.878 rows=285 loops=1)
+                        Filter: (loan_date >= (CURRENT_TIMESTAMP - '30 days'::interval))
+                        Rows Removed by Filter: 4721
+                        Buffers: shared hit=47
+                  ->  Hash  (cost=1.20..1.20 rows=20 width=16) (actual time=0.013..0.013 rows=20 loops=1)
+                        Buckets: 1024  Batches: 1  Memory Usage: 9kB
+                        Buffers: shared hit=1
+                        ->  Seq Scan on books b  (cost=0.00..1.20 rows=20 width=16) (actual time=0.002..0.003 rows=20 loops=1)
+                              Buffers: shared hit=1
+    Planning:
+      Buffers: shared hit=4
+    Planning Time: 0.126 ms
+    Execution Time: 1.041 ms
+
+  [After: idx_loans_date_status 적용 상태]
+    Sort  (cost=62.74..62.76 rows=5 width=20) (actual time=0.177..0.178 rows=5 loops=1)
+      Sort Key: (count(*)) DESC
+      Sort Method: quicksort  Memory: 25kB
+      Buffers: shared hit=20
+      ->  HashAggregate  (cost=62.64..62.69 rows=5 width=20) (actual time=0.169..0.170 rows=5 loops=1)
+            Group Key: b.category
+            Batches: 1  Memory Usage: 24kB
+            Buffers: shared hit=20
+            ->  Hash Join  (cost=8.03..61.16 rows=296 width=12) (actual time=0.048..0.125 rows=285 loops=1)
+                  Hash Cond: (l.book_id = b.book_id)
+                  Buffers: shared hit=20
+                  ->  Bitmap Heap Scan on loans l  (cost=6.58..58.76 rows=296 width=4) (actual time=0.024..0.060 rows=285 loops=1)
+                        Recheck Cond: (loan_date >= (CURRENT_TIMESTAMP - '30 days'::interval))
+                        Heap Blocks: exact=16
+                        Buffers: shared hit=19
+                        ->  Bitmap Index Scan on idx_loans_date_status  (cost=0.00..6.51 rows=296 width=0) (actual time=0.016..0.016 rows=285 loops=1)
+                              Index Cond: (loan_date >= (CURRENT_TIMESTAMP - '30 days'::interval))
+                              Buffers: shared hit=3
+                  ->  Hash  (cost=1.20..1.20 rows=20 width=16) (actual time=0.014..0.014 rows=20 loops=1)
+                        Buckets: 1024  Batches: 1  Memory Usage: 9kB
+                        Buffers: shared hit=1
+                        ->  Seq Scan on books b  (cost=0.00..1.20 rows=20 width=16) (actual time=0.002..0.004 rows=20 loops=1)
+                              Buffers: shared hit=1
+    Planning:
+      Buffers: shared hit=4
+    Planning Time: 0.125 ms
+    Execution Time: 0.251 ms
+
+  => [벤치마크 B 요약] 스캔 방식: (Seq Scan) -> (Bitmap Heap Scan -> Bitmap Index Scan -> Seq Scan) | 실행 시간: 1.041 ms -> 0.251 ms (4.1배 개선) | 읽은 버퍼(페이지): 48 -> 20
+
+========================================================================
+  전체 검증 완료! 결과가 verification_result.txt 에 저장되었습니다.
+========================================================================
